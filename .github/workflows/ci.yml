@@ -1,0 +1,14 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Keel
+        run: echo Install Keel v1.2.0 here
+      - name: Test
+        run: keel test
+      - name: Build
+        run: keel build --release
+

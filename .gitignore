@@ -1,0 +1,8 @@
+target/
+.keel/
+_build/
+node_modules/
+*.exe
+*.obj
+*.pdb
+__pycache__/
