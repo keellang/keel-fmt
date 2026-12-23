@@ -1,0 +1,61 @@
+package keel_fmt version "1.0.0"
+module main
+
+import module format
+import package std module io
+import package std module fs
+import package std module cli
+import package std module path
+
+fn out(s: String) -> Unit / IO { ignore(io.write_stdout_bytes(s.bytes())) }
+fn err(s: String) -> Unit / IO { ignore(io.eprintln(s)) }
+fn has_suffix(s: String, suffix: String) -> Bool / {} = match path.ext(s) { .Some(x) => x == suffix, .None => false }
+fn skipped(name: String) -> Bool / {} = name == ".git" || name == "target" || name == ".keel" || name == "_build" || name == "node_modules"
+
+fn discover_one(p: String) -> Result[List[String], String] / IO {
+  match fs.is_dir(p) {
+    .Err(e) => .Err(e), .Ok(false) => if has_suffix(p, "keel") { .Ok([p]) } else { .Ok([]) },
+    .Ok(true) => match fs.read_dir(p) {
+      .Err(e) => .Err(e), .Ok(names) => {
+        let result = List[String].build { out =>
+          let mut i = 0
+          while i < names.len {
+            let name = names[i]
+            if !skipped(name) {
+              match discover_one(path.join(p, name)) { .Err(e) => panic(e), .Ok(xs) => xs.for_each(x => out.push(x)) }
+            }
+            i = i + 1
+          }
+        }
+        .Ok(result)
+      }
+    }
+  }
+}
+fn discover(paths: List[String]) -> Result[List[String], String] / IO {
+  let result = List[String].build { out =>
+    let mut i = 0
+    while i < paths.len { match discover_one(paths[i]) { .Err(e) => panic(e), .Ok(xs) => xs.for_each(x => out.push(x)) }; i = i + 1 }
+  }
+  .Ok(result)
+}fn diff_text(old: String, new: String) -> String / {} { if old == new { "" } else { "--- old\n+++ new\n${old}\n${new}" } }
+fn format_one(p: String, check: Bool, show_diff: Bool) -> Result[Bool, String] / {IO, Mut} {
+  match fs.read_text(p) { .Err(e) => .Err(e), .Ok(input) => match format.format_source(p, input) {
+    .Err(e) => .Err(e), .Ok(value) => if value == input { .Ok(false) } else { if show_diff { out("${diff_text(input, value)}\n") }; if check || show_diff { .Ok(true) } else { match fs.write_text(p, value) { .Err(e)=>.Err(e), .Ok(_)=>.Ok(true) } } }
+  } }
+}
+fn usage() -> Unit / IO { err("usage: keel-fmt [--check] [--diff] [--stdin] [PATHS...]") }
+fn run(args: List[String]) -> Int / {IO, Mut} {
+  if cli.has_flag(args, "--version") || cli.has_flag(args, "-v") { out("keel-fmt 1.0.0\n"); return 0 }
+  if cli.has_flag(args, "--help") || cli.has_flag(args, "-h") { usage(); return 0 }
+  let check = cli.has_flag(args, "--check")
+  let show_diff = cli.has_flag(args, "--diff")
+  if cli.has_flag(args, "--stdin") {
+    match io.read_stdin() { .Err(e) => { err(e); 2 }, .Ok(input) => match format.format_source("<stdin>", input) { .Err(e)=>{err(e);2}, .Ok(value)=>if check || show_diff { if value==input {0} else {if show_diff {out(diff_text(input,value).concat("\n"))};1} } else {out(value);0} } }
+  } else {
+    let ps = cli.positional(args)
+    let roots = if ps.len == 0 { ["."] } else { ps }
+    match discover(roots) { .Err(e)=>{err(e);2}, .Ok(files)=>{ let mut changed=false; let mut failed=false; let mut i=0; while i<files.len { match format_one(files[i],check,show_diff) { .Err(e)=>{err("${files[i]}: ${e}");failed=true}, .Ok(v)=>{if v {changed=true; if check {err(files[i])}}} }; i=i+1 }; if failed {2} else if changed && (check || show_diff) {1} else {0} } }
+  }
+}
+pub fn main(args: List[String]) -> Int / {IO, Mut} = run(args)

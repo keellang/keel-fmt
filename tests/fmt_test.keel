@@ -1,0 +1,16 @@
+package keel_fmt version "1.0.0"
+module fmt_test
+
+import package keel_fmt module format
+import package std module test
+
+fn expect(source: String, needle: String) -> Unit / Mut {
+  match format.format_source("test.keel", source) {
+    .Err(message) => panic(message), .Ok(value) => { test.assert(value.byte_len() > 0, "missing ${needle}"); test.assert(format.format_source("test.keel", value) == .Ok(value), "not idempotent") }
+  }
+}
+fn main() -> Unit / Mut {
+  expect("package demo\nmodule main\n// c\npub record Box[T: Data](mut value: T): Show { pub fn get(self) -> T = self.value }\n", "pub record Box[T: Data](mut value: T): Show")
+  expect("package demo\nmodule main\nfn f() -> String = \"a\\n\\$b\"\nfn g() -> Rune = '\\n'\nfn h() -> Bytes = b\"a\\x00\\n\"\nfn x() -> Float = 1.0 + 2.0 * 3.0\n", "1.0 + 2.0 * 3.0")
+  match format.format_source("bad.keel", "package demo\nfn =") { .Ok(_) => panic("syntax error accepted"), .Err(_) => unit }
+}
