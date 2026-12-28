@@ -5,7 +5,7 @@ import subprocess
 import sys
 
 def run(fmt, args, data=None):
-    return subprocess.run([str(fmt), *args], input=data, capture_output=True)
+    return subprocess.run([str(fmt), *args], input=data, capture_output=True, timeout=60)
 
 def main():
     ap=argparse.ArgumentParser()
